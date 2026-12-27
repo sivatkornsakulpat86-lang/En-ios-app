@@ -30,7 +30,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: ${{ steps.find-root.outputs.dir }}
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Expo prebuild iOS
         working-directory: ${{ steps.find-root.outputs.dir }}
@@ -54,7 +54,7 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGNING_IDENTITY=""
 
       - name: Package IPA
         working-directory: ${{ steps.find-root.outputs.dir }}
