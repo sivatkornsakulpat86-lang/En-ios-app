@@ -39,7 +39,8 @@ jobs:
 
       - name: Show errors
         if: failure()
-        run: grep -iE "error[: ]" xcodebuild.log | head -n 40 || true
+        run: |
+          grep -iE "error[: ]" xcodebuild.log | head -n 40 || true
 
       - name: Package IPA
         run: |
