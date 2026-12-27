@@ -1,55 +1,87 @@
-name: Build Unsigned IPA
+name: Build unsigned iOS IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      ipa_name:
+        description: "Output .ipa artifact name"
+        required: false
+        default: "En-ios-app-unsigned"
 
 jobs:
-  build-ipa:
-    runs-on: macos-26
-    timeout-minutes: 60
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 20
 
-      - name: Install dependencies
-        run: npm install --legacy-peer-deps
+      - name: Select latest available Xcode
+        run: |
+          ls /Applications | grep -i Xcode
+          LATEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -n1)
+          sudo xcode-select -s "$LATEST"
+          xcodebuild -version
 
-      - name: Build dictionary database
-        run: python3 scripts/build_dictionary_db.py data/seed.jsonl
+      - name: Install JS dependencies
+        run: npm install
 
-      - name: Expo prebuild iOS
-        run: npx expo prebuild --platform ios --clean --no-install
+      - name: Prebuild native iOS project
+        run: npx expo prebuild --platform ios --non-interactive
 
-      - name: Install CocoaPods
+      - name: Install CocoaPods dependencies
         working-directory: ios
         run: pod install
 
-      - name: Build unsigned iOS app
+      - name: Find workspace and scheme
+        id: target_scheme
         run: |
-          set -o pipefail
-          xcodebuild -version
-          xcodebuild -quiet -workspace ios/Lexi.xcworkspace -scheme Lexi \
-            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            2>&1 | tee xcodebuild.log
+          WORKSPACE=$(ls -d ios/*.xcworkspace | head -n1)
+          PROJECT=$(ls -d ios/*.xcodeproj | head -n1)
+          SCHEME=$(basename "$PROJECT" .xcodeproj)
+          echo "workspace=$WORKSPACE" >> "$GITHUB_OUTPUT"
+          echo "scheme=$SCHEME" >> "$GITHUB_OUTPUT"
+          echo "Workspace: $WORKSPACE / Scheme: $SCHEME"
+          echo "All schemes in workspace (for reference):"
+          xcodebuild -list -workspace "$WORKSPACE"
 
-      - name: Show errors
-        if: failure()
+      - name: Build (unsigned)
         run: |
-          grep -iE "error[: ]" xcodebuild.log | head -n 40 || true
+          xcodebuild \
+            -workspace "${{ steps.target_scheme.outputs.workspace }}" \
+            -scheme "${{ steps.target_scheme.outputs.scheme }}" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
 
-      - name: Package IPA
+      - name: Package unsigned IPA
         run: |
-          mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/Lexi.app Payload/
-          zip -qry En.ipa Payload
+          echo "Build products:"
+          find build/DerivedData/Build/Products -maxdepth 2
+          APP_PATH=$(find build/DerivedData/Build/Products -maxdepth 2 -name "*.app" -type d | head -n1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found in build products"
+            exit 1
+          fi
+          echo "Found app: $APP_PATH"
+          mkdir -p build/Payload
+          cp -r "$APP_PATH" build/Payload/
+          cd build
+          zip -r "${{ inputs.ipa_name || 'En-ios-app-unsigned' }}.ipa" Payload
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
-          name: En-ipa
-          path: En.ipa
-          if-no-files-found: error
+          name: ${{ inputs.ipa_name || 'En-ios-app-unsigned' }}
+          path: build/${{ inputs.ipa_name || 'En-ios-app-unsigned' }}.ipa
+          retention-days: 14
