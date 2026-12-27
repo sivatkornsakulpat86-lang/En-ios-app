@@ -5,85 +5,50 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-15-intel
+    runs-on: macos-26
+    timeout-minutes: 60
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
-
-      - name: Find project root
-        id: find-root
-        shell: bash
-        run: |
-          set -euo pipefail
-          PKG=$(find . -name "package.json" -not -path "*/node_modules/*" -not -path "./ios/*" | head -n 1)
-          if [ -z "$PKG" ]; then
-            echo "ERROR: No package.json found anywhere in the repo!"
-            ls -la
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$PKG")
-          echo "Found package.json at: $PKG"
-          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          node-version: 24
 
       - name: Install dependencies
-        working-directory: ${{ steps.find-root.outputs.dir }}
         run: npm install --legacy-peer-deps
 
+      - name: Build dictionary database
+        run: python3 scripts/build_dictionary_db.py data/seed.jsonl
+
       - name: Expo prebuild iOS
-        working-directory: ${{ steps.find-root.outputs.dir }}
-        run: npx expo prebuild --platform ios --clean
+        run: npx expo prebuild --platform ios --clean --no-install
 
       - name: Install CocoaPods
-        working-directory: ${{ steps.find-root.outputs.dir }}/ios
-        run: pod install --repo-update
+        working-directory: ios
+        run: pod install
 
       - name: Build unsigned iOS app
-        working-directory: ${{ steps.find-root.outputs.dir }}
-        shell: bash
         run: |
-          set -euo pipefail
-          WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -n 1)
-          if [ -z "$WORKSPACE" ]; then
-            echo "ERROR: No .xcworkspace found in ios/"
-            ls -la ios
-            exit 1
-          fi
-          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
-          echo "Using workspace: $WORKSPACE, scheme: $SCHEME"
-          xcodebuild \
-            -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -quiet -workspace ios/Lexi.xcworkspace -scheme Lexi \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_IDENTITY=""
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee xcodebuild.log
+
+      - name: Show errors
+        if: failure()
+        run: grep -iE "error[: ]" xcodebuild.log | head -n 40 || true
 
       - name: Package IPA
-        working-directory: ${{ steps.find-root.outputs.dir }}
-        shell: bash
         run: |
-          set -euo pipefail
-          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
-          if [ -z "$APP_PATH" ]; then
-            echo "ERROR: No .app found in Release-iphoneos products"
-            find build/Build/Products -maxdepth 3 || true
-            exit 1
-          fi
-          rm -rf Payload En.ipa
-          mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-          zip -r En.ipa Payload
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Lexi.app Payload/
+          zip -qry En.ipa Payload
 
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: En-ipa
-          path: ${{ steps.find-root.outputs.dir }}/En.ipa
+          path: En.ipa
           if-no-files-found: error
