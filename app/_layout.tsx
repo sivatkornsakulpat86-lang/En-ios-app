@@ -6,7 +6,7 @@ import { init } from '../src/db/dictionary';
 export default function Root() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SQLiteProvider databaseName="dictionary.db" assetSource={{ assetId: require('../assets/dictionary.db') }} onInit={init}>
+      <SQLiteProvider databaseName="dictionary.db" onInit={init}>
         <Stack screenOptions={{ headerShown: false }} />
       </SQLiteProvider>
     </GestureHandlerRootView>
