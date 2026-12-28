@@ -1,3 +1,28 @@
-{"expo":{"name":"En","slug":"En","scheme":"En","version":"1.0.0","orientation":"default","userInterfaceStyle":"automatic",
-"ios":{"supportsTablet":true,"bundleIdentifier":"com.mylexi.app","infoPlist":{"ITSAppUsesNonExemptEncryption":false}},
-"plugins":["expo-router",["expo-sqlite",{"enableFTS":true}]]}}
+{
+  "expo": {
+    "name": "En",
+    "slug": "En",
+    "scheme": "En",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "icon": "./6.png",
+    "ios": {
+      "icon": "./6.png",
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mylexi.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-sqlite",
+        {
+          "enableFTS": true
+        }
+      ]
+    ]
+  }
+}
